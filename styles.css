@@ -375,6 +375,33 @@ body {
   margin: 0.8em 0;
 }
 
+/* message images */
+
+.msg-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.msg-image {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 12px;
+  object-fit: contain;
+  cursor: zoom-in;
+  background: var(--surface-2);
+}
+
+.msg.user .msg-images {
+  justify-content: flex-end;
+}
+
+.msg.user .msg-image {
+  max-height: 260px;
+}
+
 .code-block {
   margin: 0.6em 0;
   border: 1px solid var(--border);
@@ -565,6 +592,48 @@ body {
   flex-shrink: 0;
 }
 
+.pending-image {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 8px 4px;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+.pending-image img {
+  width: 62px;
+  height: 62px;
+  object-fit: cover;
+  border-radius: 10px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.pending-image-info {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.pending-remove {
+  border: none;
+  background: var(--surface-2);
+  color: var(--text);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 .composer form {
   display: flex;
   align-items: flex-end;
@@ -666,6 +735,41 @@ body {
   margin-top: 6px;
   font-size: 10.5px;
   color: var(--text-2);
+}
+
+/* image viewer */
+
+.image-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.image-viewer img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.image-viewer-close {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
 }
 
 /* ---------------------------------------------------------------- */

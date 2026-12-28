@@ -42,6 +42,7 @@
   var deferredInstall = null;
   var toastTimer = null;
   var stickToBottom = true;
+  var pendingImage = null;
 
   /* ------------------------------------------------------------------ */
   /* storage                                                             */
@@ -85,11 +86,21 @@
         var content = typeof m.content === 'string' ? m.content : '';
         var error = typeof m.error === 'string' ? m.error : '';
         var reasoning = typeof m.reasoning === 'string' ? m.reasoning : '';
-        if (!content && !error && !reasoning) continue;
+        var images = [];
+        if (m.role === 'user' && Array.isArray(m.images)) {
+          for (var j = 0; j < m.images.length && j < 4; j++) {
+            var img = m.images[j];
+            if (img && typeof img.dataUrl === 'string' && img.dataUrl.indexOf('data:image/') === 0) {
+              images.push({ dataUrl: img.dataUrl, name: typeof img.name === 'string' ? img.name : '' });
+            }
+          }
+        }
+        if (!content && !error && !reasoning && !images.length) continue;
         cleaned.push({
           role: m.role,
           content: content,
           reasoning: reasoning,
+          images: images,
           usage: m.usage && typeof m.usage === 'object' ? m.usage : null,
           error: error,
           finishReason: typeof m.finishReason === 'string' ? m.finishReason : '',
@@ -104,10 +115,19 @@
 
   function saveMessages() {
     var payload = messages.map(function (m) {
+      var images = [];
+      if (m.role === 'user' && Array.isArray(m.images)) {
+        for (var j = 0; j < m.images.length; j++) {
+          if (m.images[j] && m.images[j].dataUrl) {
+            images.push({ dataUrl: m.images[j].dataUrl, name: m.images[j].name || '' });
+          }
+        }
+      }
       return {
         role: m.role,
         content: m.content || '',
         reasoning: m.reasoning || '',
+        images: images,
         usage: m.usage || null,
         error: m.error || '',
         finishReason: m.finishReason || '',
@@ -116,12 +136,24 @@
     });
     try {
       localStorage.setItem(MESSAGES_KEY, JSON.stringify(payload));
+      return;
     } catch (err) {
+      /* localStorage is full: drop the oldest pictures first, keep the text */
+    }
+    for (var i = 0; i < payload.length; i++) {
+      if (!payload[i].images.length) continue;
+      payload[i] = Object.assign({}, payload[i], { images: [] });
       try {
-        localStorage.setItem(MESSAGES_KEY, JSON.stringify(payload.slice(-40)));
+        localStorage.setItem(MESSAGES_KEY, JSON.stringify(payload));
+        return;
       } catch (err2) {
-        /* give up on persistence, chat still works in memory */
+        /* still too big */
       }
+    }
+    try {
+      localStorage.setItem(MESSAGES_KEY, JSON.stringify(payload.slice(-40)));
+    } catch (err3) {
+      /* give up on persistence, chat still works in memory */
     }
   }
 
@@ -230,6 +262,20 @@
       body.appendChild(thinkingWrap);
     }
 
+    if (msg.images && msg.images.length) {
+      var imagesWrap = document.createElement('div');
+      imagesWrap.className = 'msg-images';
+      for (var imgIndex = 0; imgIndex < msg.images.length; imgIndex++) {
+        var imgEl = document.createElement('img');
+        imgEl.className = 'msg-image';
+        imgEl.src = msg.images[imgIndex].dataUrl;
+        imgEl.alt = '发送的图片';
+        imgEl.title = '点击查看大图';
+        imagesWrap.appendChild(imgEl);
+      }
+      body.appendChild(imagesWrap);
+    }
+
     var content = document.createElement('div');
     content.className = 'content markdown';
     content.innerHTML = msg.content ? window.renderMarkdown(msg.content) : '';
@@ -320,8 +366,16 @@
     if (system) out.push({ role: 'system', content: system });
     for (var i = 0; i < messages.length; i++) {
       var m = messages[i];
-      if (!m.content) continue;
-      if (m.role === 'user' || m.role === 'assistant') {
+      var hasImages = m.role === 'user' && Array.isArray(m.images) && m.images.length > 0;
+      if (!m.content && !hasImages) continue;
+      if (m.role === 'user' && hasImages) {
+        var parts = [];
+        for (var j = 0; j < m.images.length; j++) {
+          parts.push({ type: 'image_url', image_url: { url: m.images[j].dataUrl } });
+        }
+        if (m.content) parts.push({ type: 'text', text: m.content });
+        out.push({ role: 'user', content: parts });
+      } else if (m.content && (m.role === 'user' || m.role === 'assistant')) {
         out.push({ role: m.role, content: m.content });
       }
     }
@@ -433,6 +487,7 @@
   async function requestReply() {
     if (streaming) return;
     if (!ensureKey()) return;
+    if (settings.model === 'deepseek-v4-pro' && conversationHasImages()) ensureVisionModel();
     var apiMessages = buildApiMessages();
     if (!apiMessages.length) return;
 
@@ -520,6 +575,22 @@
     return false;
   }
 
+  function conversationHasImages() {
+    for (var i = 0; i < messages.length; i++) {
+      if (messages[i].role === 'user' && Array.isArray(messages[i].images) && messages[i].images.length) return true;
+    }
+    return false;
+  }
+
+  function ensureVisionModel() {
+    if (settings.model !== 'deepseek-v4-pro') return;
+    settings.model = 'deepseek-flash';
+    saveSettings();
+    updateModelBadge();
+    if (els.modelSelect) els.modelSelect.value = 'deepseek-flash';
+    toast('图片识别需要 deepseek-flash，已自动切换模型');
+  }
+
   /* ------------------------------------------------------------------ */
   /* actions                                                             */
   /* ------------------------------------------------------------------ */
@@ -527,8 +598,10 @@
   async function handleSend() {
     if (streaming) return;
     var text = els.input.value.trim();
-    if (!text) return;
+    var image = pendingImage;
+    if (!text && !image) return;
     if (!ensureKey()) return;
+    if (image) ensureVisionModel();
     if (listening && recognition) {
       try { recognition.stop(); } catch (err) { /* ignore */ }
     }
@@ -538,12 +611,15 @@
       role: 'user',
       content: text,
       reasoning: '',
+      images: image ? [{ dataUrl: image.dataUrl, name: image.name || '' }] : [],
       usage: null,
       error: '',
       finishReason: '',
       ts: Date.now()
     });
     els.input.value = '';
+    pendingImage = null;
+    renderPendingImage();
     autoGrowInput();
     stickToBottom = true;
     renderAll(true);
@@ -569,6 +645,7 @@
     if (messages.length && !window.confirm('清空当前对话并开始新对话？')) return;
     stopSpeaking();
     messages = [];
+    clearPendingImage();
     saveMessages();
     renderAll(true);
     if (els.input) els.input.focus();
@@ -586,6 +663,7 @@
     if (!window.confirm('确定清空当前对话？此操作无法撤销。')) return;
     stopSpeaking();
     messages = [];
+    clearPendingImage();
     saveMessages();
     renderAll(true);
     toast('对话已清空');
@@ -597,6 +675,111 @@
     els.input.style.height = 'auto';
     els.input.style.height = Math.min(els.input.scrollHeight, max) + 'px';
     els.input.style.overflowY = els.input.scrollHeight > max ? 'auto' : 'hidden';
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* images                                                              */
+  /* ------------------------------------------------------------------ */
+
+  function renderPendingImage() {
+    if (!els.pendingImage) return;
+    if (pendingImage && pendingImage.dataUrl) {
+      els.pendingImagePreview.src = pendingImage.dataUrl;
+      els.pendingImage.hidden = false;
+    } else {
+      els.pendingImage.hidden = true;
+      els.pendingImagePreview.removeAttribute('src');
+    }
+  }
+
+  function clearPendingImage() {
+    pendingImage = null;
+    renderPendingImage();
+  }
+
+  function compressImage(file) {
+    return new Promise(function (resolve, reject) {
+      var objectUrl = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var maxSide = 1600;
+          var width = img.naturalWidth || img.width;
+          var height = img.naturalHeight || img.height;
+          if (!width || !height) throw new Error('无法读取图片尺寸');
+          var scale = Math.min(1, maxSide / Math.max(width, height));
+          var targetW = Math.max(1, Math.round(width * scale));
+          var targetH = Math.max(1, Math.round(height * scale));
+          var canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          var ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, targetW, targetH);
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          var dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          URL.revokeObjectURL(objectUrl);
+          if (!dataUrl || dataUrl.length < 22) {
+            reject(new Error('图片转换失败'));
+            return;
+          }
+          resolve({ dataUrl: dataUrl, name: file.name || 'photo.jpg', width: targetW, height: targetH });
+        } catch (err) {
+          URL.revokeObjectURL(objectUrl);
+          reject(err);
+        }
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('这张图片的格式浏览器读不了'));
+      };
+      img.src = objectUrl;
+    });
+  }
+
+  function setupImageInput() {
+    if (!els.attachBtn || !els.imageInput) return;
+    els.attachBtn.addEventListener('click', function () {
+      els.imageInput.click();
+    });
+    els.imageInput.addEventListener('change', function () {
+      var file = els.imageInput.files && els.imageInput.files[0];
+      els.imageInput.value = '';
+      if (!file) return;
+      if (!file.type || file.type.indexOf('image/') !== 0) {
+        toast('请选择图片文件');
+        return;
+      }
+      if (file.size > 30 * 1024 * 1024) {
+        toast('图片太大了，请选 30MB 以内的');
+        return;
+      }
+      toast('正在处理图片…');
+      compressImage(file).then(function (result) {
+        pendingImage = result;
+        renderPendingImage();
+        if (settings.model === 'deepseek-v4-pro') {
+          ensureVisionModel();
+        } else {
+          toast('图片已就绪，输入问题后点发送');
+        }
+      }).catch(function (err) {
+        toast('图片读取失败：' + (err && err.message ? err.message : '请换一张试试'));
+      });
+    });
+    els.removeImageBtn.addEventListener('click', clearPendingImage);
+  }
+
+  function openImageViewer(src) {
+    if (!els.imageViewer) return;
+    els.imageViewerImg.src = src;
+    els.imageViewer.hidden = false;
+  }
+
+  function closeImageViewer() {
+    if (!els.imageViewer) return;
+    els.imageViewer.hidden = true;
+    els.imageViewerImg.removeAttribute('src');
   }
 
   /* ------------------------------------------------------------------ */
@@ -766,6 +949,14 @@
     els.sendBtn = document.getElementById('sendBtn');
     els.stopBtn = document.getElementById('stopBtn');
     els.micBtn = document.getElementById('micBtn');
+    els.attachBtn = document.getElementById('attachBtn');
+    els.imageInput = document.getElementById('imageInput');
+    els.pendingImage = document.getElementById('pendingImage');
+    els.pendingImagePreview = document.getElementById('pendingImagePreview');
+    els.removeImageBtn = document.getElementById('removeImageBtn');
+    els.imageViewer = document.getElementById('imageViewer');
+    els.imageViewerImg = document.getElementById('imageViewerImg');
+    els.closeImageViewer = document.getElementById('closeImageViewer');
     els.newChatBtn = document.getElementById('newChatBtn');
     els.settingsBtn = document.getElementById('settingsBtn');
     els.modelBadge = document.getElementById('modelBadge');
@@ -807,7 +998,12 @@
     });
 
     els.messageList.addEventListener('click', function (event) {
-      var btn = event.target.closest('button');
+      var target = event.target;
+      if (target && target.classList && target.classList.contains('msg-image')) {
+        openImageViewer(target.src);
+        return;
+      }
+      var btn = target.closest('button');
       if (!btn) return;
       if (btn.classList.contains('code-copy')) {
         var block = btn.closest('.code-block');
@@ -825,6 +1021,16 @@
       else if (act === 'speak') speak(msg.content || '');
       else if (act === 'retry') retryMessage(index);
     });
+
+    if (els.imageViewer) {
+      els.imageViewer.addEventListener('click', function (event) {
+        if (event.target === els.imageViewer) closeImageViewer();
+      });
+      els.closeImageViewer.addEventListener('click', closeImageViewer);
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && !els.imageViewer.hidden) closeImageViewer();
+      });
+    }
 
     els.emptyState.addEventListener('click', function (event) {
       var btn = event.target.closest('[data-prompt]');
@@ -890,6 +1096,7 @@
   function init() {
     cacheEls();
     bindEvents();
+    setupImageInput();
     setupSpeech();
     setupInstallPrompt();
     updateModelBadge();

@@ -1,4 +1,4 @@
-const CACHE = 'deepseek-mobile-v1';
+const CACHE = 'deepseek-mobile-v2';
 const ASSETS = [
   './',
   './index.html',
