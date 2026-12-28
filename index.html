@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#3f5cf5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1117" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="DeepSeek">
+  <meta name="description" content="手机上随时和 DeepSeek 对话的 PWA">
+  <title>DeepSeek 手机版</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <img src="icons/icon-192.png" alt="">
+        <div class="brand-text">
+          <span class="brand-name">DeepSeek 手机版</span>
+          <span class="brand-sub" id="modelBadge">deepseek-flash</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button type="button" id="newChatBtn" class="icon-btn" aria-label="新对话" title="新对话">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button type="button" id="settingsBtn" class="icon-btn" aria-label="设置" title="设置">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="messages" class="messages" aria-live="polite">
+      <div id="emptyState" class="empty">
+        <img class="empty-logo" src="icons/icon-192.png" alt="">
+        <h1>今天想聊点什么？</h1>
+        <p class="empty-sub">在「设置」里填好 API Key 就能开始。聊天记录只保存在这台设备上。</p>
+        <div class="suggestions">
+          <button type="button" class="suggestion" data-prompt="用通俗的话解释一下大模型是怎么工作的">用通俗的话解释一个概念</button>
+          <button type="button" class="suggestion" data-prompt="帮我写一个 Python 脚本：批量重命名文件夹里的图片">帮我写一段代码</button>
+          <button type="button" class="suggestion" data-prompt="给我讲一个有趣的科技冷知识">讲个有趣的冷知识</button>
+          <button type="button" class="suggestion" data-prompt="帮我规划一个周末的短途旅行">帮我规划周末</button>
+        </div>
+      </div>
+      <div id="messageList"></div>
+    </main>
+
+    <div class="composer">
+      <form id="chatForm" autocomplete="off">
+        <button type="button" id="micBtn" class="composer-btn" aria-label="语音输入" title="语音输入" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8"/></svg>
+        </button>
+        <textarea id="input" rows="1" placeholder="发消息…" enterkeyhint="send" autocomplete="off" autocapitalize="sentences"></textarea>
+        <button type="submit" id="sendBtn" class="send-btn" aria-label="发送" title="发送">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+        </button>
+        <button type="button" id="stopBtn" class="send-btn stop" aria-label="停止生成" title="停止生成" hidden>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+        </button>
+      </form>
+      <div class="composer-foot">内容由 AI 生成，请注意核实</div>
+    </div>
+  </div>
+
+  <dialog id="settingsDialog" class="sheet" aria-labelledby="settingsTitle">
+    <form id="settingsForm" autocomplete="off">
+      <div class="sheet-head">
+        <h2 id="settingsTitle">设置</h2>
+        <button type="button" id="closeSettingsBtn" class="icon-btn" aria-label="关闭" title="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <label class="field">
+          <span>API Key</span>
+          <div class="row-input">
+            <input id="apiKeyInput" type="password" placeholder="sk-..." spellcheck="false" autocomplete="off" autocapitalize="off">
+            <button type="button" id="toggleKeyBtn" class="btn">显示</button>
+          </div>
+          <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">去 DeepSeek 开放平台申请 API Key →</a>
+        </label>
+        <div class="row">
+          <button type="button" id="testKeyBtn" class="btn">测试连接</button>
+          <span id="testResult" class="test-result"></span>
+        </div>
+        <label class="field">
+          <span>模型</span>
+          <select id="modelSelect">
+            <option value="deepseek-flash">deepseek-flash（快、便宜）</option>
+            <option value="deepseek-v4-pro">deepseek-v4-pro（更强）</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>思考模式</span>
+          <select id="thinkingSelect">
+            <option value="disabled">关闭（最快、最省）</option>
+            <option value="low">低</option>
+            <option value="high">高（推荐）</option>
+            <option value="max">最高（最慢、最贵）</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>系统提示词（可选）</span>
+          <textarea id="systemInput" rows="3" placeholder="例如：请用简洁的中文回答我"></textarea>
+        </label>
+        <label class="switch-row">
+          <input type="checkbox" id="autoReadToggle">
+          <span>自动朗读回复</span>
+        </label>
+        <div class="row">
+          <button type="button" id="installBtn" class="btn" hidden>添加到手机桌面</button>
+          <button type="button" id="clearChatBtn" class="btn danger">清空当前对话</button>
+        </div>
+        <p class="fineprint">API Key 只保存在这台设备的浏览器里，聊天请求从手机直接发往 api.deepseek.com。请不要在公共设备上填写自己的 Key。语音输入和「添加到桌面」需要浏览器支持（一般需 HTTPS 或 localhost）。</p>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" id="cancelSettingsBtn" class="btn">取消</button>
+        <button type="submit" id="saveSettingsBtn" class="btn primary">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="markdown.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
